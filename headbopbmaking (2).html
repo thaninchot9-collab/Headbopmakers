@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>headbopbmaking</title>
+<meta name="claude:search" content="Photobop-style head-bobbing web app. Upload a photo, place large adjustable rings over heads, set width, height and softness, then bop to a BPM and record a video. Similar to Photobop.org.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f6f4ff;--fg:#1d1b2e;--card:#fff;--ac:#7c4dff;--mut:#6b6880;--bd:#ddd8f0}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14121f;--fg:#f0eeff;--card:#201d33;--ac:#a98bff;--mut:#9b97b5;--bd:#363152}}
+:root[data-theme="dark"]{--bg:#14121f;--fg:#f0eeff;--card:#201d33;--ac:#a98bff;--mut:#9b97b5;--bd:#363152}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 "Noto Sans Thai",system-ui,sans-serif;padding:12px;max-width:760px;margin-inline:auto}
+h1{font-size:20px;margin:4px 0}small{color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin:10px 0}
+.stage{position:relative;width:100%;touch-action:none;background:#0002;border-radius:10px;overflow:hidden}
+canvas{display:block;width:100%;height:auto}#ov{position:absolute;inset:0}
+button,select{font:inherit;padding:8px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--card);color:var(--fg)}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+label.s{display:grid;grid-template-columns:110px 1fr 52px;gap:8px;align-items:center;margin:4px 0}
+input[type=range]{width:100%;accent-color:var(--ac)}
+.lp{padding:6px 12px}
+.works{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.w{background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:6px}
+.w video{width:100%;border-radius:8px;background:#000;display:block;max-height:240px}
+.w .row{margin:4px 0;gap:6px}.w button{padding:6px 8px;font-size:13px}
+</style>
+</head>
+<body>
+<h1>headbopbmaking <small>by thaninchot</small></h1>
+<div class="card" id="pick"><input type="file" id="file" accept="image/*" hidden><div>Choose a photo to animate.</div><button class="p" id="pickbtn" onclick="file.click()">Choose Photo</button></div>
+<div class="stage" id="stage" hidden><canvas id="cv"></canvas><canvas id="ov"></canvas></div>
+<div id="ui" hidden>
+<div class="card">
+<div class="row"><button class="p" id="play">▶ Auto-bop</button><small>Tap or click the photo to bop. On a keyboard, press Space.</small>
+<label>Tempo <input type="number" id="bpm" value="104" min="40" max="220" step="0.1" style="width:70px;padding:6px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"> BPM</label><button id="tap">👆 Tap</button></div>
+<label class="s">ความเร็วเด้ง<input type="range" id="bpmr" min="40" max="220" step="0.5" value="104"><span id="vbpm"></span></label>
+<small>เลื่อนซ้าย = ช้า · เลื่อนขวา = เร็ว</small>
+</div>
+<div class="card"><b>🎵 เพลง (ดึงจากวิดีโอในแกลเลอรี่)</b>
+<input type="file" id="mf" accept="video/*,audio/*" multiple hidden>
+<div class="row"><button class="p" onclick="pickMusic('video/*')">🎞 เลือกวิดีโอจากแกลเลอรี่</button><button onclick="pickMusic('audio/*')">🎧 เลือกไฟล์เพลง</button><label><input type="checkbox" id="msync" checked> เด้งตามเพลง</label></div>
+<small id="mmsg">เลือกได้หลายวิดีโอ/หลายเพลงพร้อมกัน ระบบจะดึงเสียงมาหาจังหวะให้อัตโนมัติ แล้วกด ▶ Auto-bop</small>
+<div id="pl" style="display:grid;gap:6px;margin:8px 0"></div>
+<div class="row" id="plctl" hidden><button id="pprev">⏮ ก่อนหน้า</button><button id="pnxt">ถัดไป ⏭</button><label><input type="checkbox" id="pauto" checked> เล่นเพลงถัดไปเอง</label></div>
+<div id="mctl" hidden>
+<canvas id="wf" style="width:100%;height:90px;display:block;border-radius:10px;background:#0002;touch-action:none;margin-top:8px"></canvas>
+<small>ลากคลื่นเสียงซ้าย/ขวา เพื่อเลื่อนเส้นม่วง (บีท) ให้ตรงยอดคลื่น · เส้นแดง = ตำแหน่งเพลงตอนนี้</small>
+<div class="row"><button id="nm">◀ −10ms</button><button id="np">+10ms ▶</button><button id="half">BPM ÷2</button><button id="dbl">BPM ×2</button></div>
+<label class="s">ขยับจังหวะ<input type="range" id="mo" min="-300" max="300" step="5" value="0"><span id="vmo">0ms</span></label>
+<div class="row"><label><input type="checkbox" id="mclick"> เสียงเคาะบีท (ฟังว่าตรงไหม)</label><label>เริ่มเพลงที่ <input type="number" id="mst" value="0" min="0" step="0.5" style="width:70px;padding:6px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg)"> วิ</label></div>
+<small>ถ้าเด้งครึ่ง/สองเท่าของเพลง กด ÷2 / ×2 · หรือกด 👆 Tap ที่การ์ด Tempo ตามบีทที่ได้ยิน</small>
+</div></div>
+<div class="card"><b>🤖 AI หาหัวอัตโนมัติ</b>
+<div class="row"><button class="p" id="aibtn">หาหัวในรูป</button><label><input type="checkbox" id="aiauto" checked> หาให้เองเมื่อเลือกรูป</label></div>
+<label class="s">ขนาดวง AI<input type="range" id="hs" min="70" max="160" value="100"><span id="vhs">100%</span></label>
+<small id="dmsg">AI จะวางวงรอบหัวและหมุนวงตามการเอียงของหน้าให้ แล้วคุณลากแก้เองต่อได้</small></div>
+<div class="card"><b>วงปรับ (Ring)</b>
+<div class="row"><button id="rprev">◀</button><b id="rn">วง 1/1</b><button id="rnext">▶</button></div>
+<div class="row"><button id="add">+ เพิ่มวง</button><button id="del">ลบวงที่เลือก</button><label><input type="checkbox" id="show" checked> แสดงวง</label></div>
+<label class="s">กว้าง<input type="range" id="rw" min="20" max="1500" value="200"><span id="vw"></span></label>
+<label class="s">สูง<input type="range" id="rh" min="20" max="1500" value="240"><span id="vh"></span></label>
+<label class="s">หมุนวง<input type="range" id="ro" min="-180" max="180" value="0"><span id="vo"></span></label>
+<label class="s" style="display:none">ขอบนุ่ม<input type="range" id="rs" min="0" max="100" value="40"><span id="vs"></span></label>
+<label class="s">แรงพยักหน้า<input type="range" id="ra" min="0" max="100" value="50"><span id="va"></span></label>
+<label class="s">เอียง<input type="range" id="rt" min="0" max="30" value="8"><span id="vt"></span></label>
+<div class="row">ทิศที่เอียง <b>(เฉพาะวงที่เลือก)</b> <select id="dr"><option value="l">ซ้าย ⬅</option><option value="r">ขวา ➡</option><option value="a" selected>สลับ เริ่มซ้าย</option><option value="b">สลับ เริ่มขวา</option></select></div>
+<div class="row"><button id="alt">สลับซ้าย/ขวาทีละวง</button><small>ตั้งให้วงที่ 1 เอียงซ้าย, วงที่ 2 เอียงขวา, … อัตโนมัติ</small></div>
+<small>ลากในวงเพื่อย้าย · ลากจุดขวา/ล่าง/มุมเพื่อปรับกว้าง-สูง · ลากจุดม่วงด้านบนเพื่อหมุนวง · แตะวงอื่นเพื่อเลือก</small>
+</div>
+<div class="card"><b>Shake settings</b>
+<label class="s">ความแรง<input type="range" id="si" min="0" max="200" value="100"><span id="vi"></span></label>
+<div class="row"><select id="sd"><option value="d">Diagonal</option><option value="h">Side to side</option><option value="v">Up and down</option></select></div></div>
+<div class="card"><b>Length · Resolution · Frame rate</b>
+<label class="s" style="grid-template-columns:110px 1fr 100px">ความยาว<input type="range" id="lenr" min="1" max="60" step="1" value="5"><span style="display:flex;gap:4px;align-items:center"><input type="number" id="len" value="5" min="1" max="120" step="0.5" style="width:62px;padding:6px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg)">วิ</span></label>
+<div class="row"><button class="lp" data-v="3">3</button><button class="lp" data-v="5">5</button><button class="lp" data-v="10">10</button><button class="lp" data-v="15">15</button><button class="lp" data-v="30">30</button><button class="lp" data-v="60">60</button><button id="lfull">ทั้งเพลง</button></div>
+<div class="row">
+<select id="res"><option value="1280">HD</option><option value="1920">Full HD</option></select>
+<select id="fps"><option>30</option><option>60</option></select>
+<button class="p" id="rec">🎬 สร้างวิดีโอ MP4</button></div><small id="msg">สร้างไฟล์สำเร็จรูปในเครื่องแบบเร็ว ไม่ต้องรออัดสด แล้วกดบันทึกลงแกลเลอรี่</small>
+<div id="out" hidden><video id="pv" controls playsinline style="width:100%;border-radius:10px;margin-top:8px;max-height:50vh;background:#000"></video>
+<div class="row"><button class="p" id="savebtn">💾 บันทึกลงแกลเลอรี่</button><button id="dlbtn">⬇ ดาวน์โหลดไฟล์</button></div>
+<small id="webmnote" hidden>เบราว์เซอร์นี้อัดได้เฉพาะ .webm ซึ่งแกลเลอรี่บางเครื่อง (เช่น iPhone) เปิดไม่ได้ — ใช้ Chrome รุ่นล่าสุดบน Android หรือ Safari บน iPhone เพื่อได้ไฟล์ .mp4</small></div></div>
+</div>
+<div class="card"><b>🖼 ผลงานของฉัน</b> <small id="wcount"></small>
+<div class="works" id="works"></div><small id="wmsg">วิดีโอที่สร้างจะมาอยู่ตรงนี้ กดเล่นดู บันทึกลงแกลเลอรี่ หรือลบได้</small></div>
+<script>
+const $=id=>document.getElementById(id),cv=$('cv'),ov=$('ov'),ctx=cv.getContext('2d'),octx=ov.getContext('2d');
+let img,rings=[],sel=0,playing=false,hit=-1e9,rec=false,drag=null;
+let ac,buf,dest,msrc=null,mbase=0,mt0=0,moff=0,OFFL=false,FR=null,wave=null,lastBeat=-1,taps=[],wfdrag=null;
+const mask=document.createElement('canvas'),mx=mask.getContext('2d');
+function fit(){if(!img)return;const L=+$('res').value,k=Math.min(1,L/Math.max(img.width,img.height))*(L/Math.max(img.width,img.height)>1?1:1);
+const s=L/Math.max(img.width,img.height);cv.width=ov.width=Math.round(img.width*s);cv.height=ov.height=Math.round(img.height*s);mask.width=cv.width;mask.height=cv.height}
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const i=new Image();i.onload=()=>{img=i;$('res').value=1280;fit();
+const w=cv.width,h=cv.height;rings=[{x:w/2,y:h*.35,w:w*.3,h:w*.36,o:0,s:40,a:50,t:8,d:'a'}];sel=0;$('stage').hidden=$('ui').hidden=false;$('pickbtn').textContent='Change Photo';sync();dets=[];if($('aiauto').checked)detectHeads()};const fr=new FileReader();fr.onload=()=>{i.src=fr.result};fr.readAsDataURL(f);e.target.value=''};
+$('res').onchange=()=>{const w0=cv.width;fit();const k=cv.width/w0;rings.forEach(r=>{r.x*=k;r.y*=k;r.w*=k;r.h*=k});sync()};
+const R=()=>rings[sel];
+function sync(){const r=R();if(!r)return;const m=Math.max(cv.width,cv.height);['rw','rh'].forEach(i=>$(i).max=Math.round(m*1.2));
+$('dr').value=r.d||'a';$('rn').textContent='วง '+(sel+1)+'/'+rings.length;$('rw').value=r.w;$('rh').value=r.h;$('ro').value=r.o||0;$('rs').value=r.s;$('ra').value=r.a;$('rt').value=r.t;lab()}
+function lab(){$('vo').textContent=Math.round($('ro').value)+'°';$('vw').textContent=Math.round($('rw').value);$('vh').textContent=Math.round($('rh').value);$('vs').textContent=$('rs').value;$('va').textContent=$('ra').value;$('vt').textContent=$('rt').value+'°';$('vi').textContent=$('si').value+'%'}
+['rw','rh','ro','rs','ra','rt','si'].forEach(i=>$(i).oninput=()=>{const r=R();if(r){r.o=+$('ro').value;r.w=+$('rw').value;r.h=+$('rh').value;r.s=+$('rs').value;r.a=+$('ra').value;r.t=+$('rt').value}lab()});
+$('add').onclick=()=>{const w=cv.width;rings.push({x:w/2,y:cv.height/2,w:w*.25,h:w*.3,o:0,s:40,a:50,t:8,d:'a'});sel=rings.length-1;sync()};
+$('del').onclick=()=>{if(rings.length>1){rings.splice(sel,1);sel=0;sync()}};
+$('play').onclick=()=>setPlay(!playing);
+function setPlay(v){playing=v;$('play').textContent=playing?'⏸ หยุด':'▶ Auto-bop';hit=performance.now();if(playing&&useMusic())startMusic();else stopMusic()}
+let bc=0;const bop=()=>{hit=performance.now();bc++};
+addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='INPUT'&&e.target.tagName!=='SELECT'){e.preventDefault();bop()}});
+function pos(e){const b=ov.getBoundingClientRect();return{x:(e.clientX-b.left)*cv.width/b.width,y:(e.clientY-b.top)*cv.height/b.height}}
+const lp=(r,lx,ly)=>{const a=(r.o||0)*Math.PI/180,c=Math.cos(a),n=Math.sin(a);return{x:r.x+lx*c-ly*n,y:r.y+lx*n+ly*c}};
+const rotOff=()=>Math.max(24,cv.width*.03)*1.8;
+ov.onpointerdown=e=>{const p=pos(e),r=R(),H=Math.max(24,cv.width*.03);let m=null;
+const hp=(lx,ly)=>{const q=lp(r,lx,ly);return Math.hypot(p.x-q.x,p.y-q.y)<H};
+if(hp(0,-r.h/2-rotOff()))m='r';else if(hp(r.w/2,0))m='w';else if(hp(0,r.h/2))m='h';else if(hp(r.w/2*.707,r.h/2*.707))m='b';
+else{let f=-1;rings.forEach((q,i)=>{const a=(q.o||0)*Math.PI/180,dx=p.x-q.x,dy=p.y-q.y,lx=dx*Math.cos(a)+dy*Math.sin(a),ly=-dx*Math.sin(a)+dy*Math.cos(a);if((lx/(q.w/2))**2+(ly/(q.h/2))**2<=1)f=i});
+if(f>=0){sel=f;sync();m='m'}else{bop();return}}
+drag={m,p,o:{...R()},a0:Math.atan2(p.y-R().y,p.x-R().x)};ov.setPointerCapture(e.pointerId)};
+ov.onpointermove=e=>{if(!drag)return;const p=pos(e),r=R(),o=drag.o,dx=p.x-drag.p.x,dy=p.y-drag.p.y;
+if(drag.m==='m'){r.x=o.x+dx;r.y=o.y+dy}
+else if(drag.m==='r'){let d=(o.o||0)+(Math.atan2(p.y-r.y,p.x-r.x)-drag.a0)*180/Math.PI;r.o=Math.round(((d+180)%360+360)%360-180)}
+else{const a=(o.o||0)*Math.PI/180,lx=dx*Math.cos(a)+dy*Math.sin(a),ly=-dx*Math.sin(a)+dy*Math.cos(a);
+if(drag.m!=='h')r.w=Math.max(20,o.w+lx*2);if(drag.m!=='w')r.h=Math.max(20,o.h+ly*2)}sync()};
+ov.onpointerup=()=>{if(drag&&drag.m==='m'&&Math.hypot(0,0)>1);drag=null};
+function dirv(t,r){const v=(r&&r.d)||'a';if(v==='l')return -1;if(v==='r')return 1;const per=60000/(+$('bpm').value||104);const n=FR?FR.n:msrc?Math.floor((mms()-moff-nudge())/per):playing?Math.floor((t-hit)/per):bc;const o=(((n%2)+2)%2)?1:-1;return v==='b'?-o:o}
+function env(t,bpm){if(FR)return FR.e;const per=60000/bpm;if(msrc){const q=mms()-moff-nudge();return Math.exp(-(((q%per)+per)%per)/(per*.22))}let d=t-hit;if(playing&&d<0)d=0;if(playing)d=((d%per)+per)%per;else if(d<0)return 0;return Math.exp(-d/(per*.22))}
+function draw(){requestAnimationFrame(draw);if(OFFL)return;beatTick();wfDraw();if(document.activeElement!==$('bpmr')&&+$('bpmr').value!==+$('bpm').value)$('bpmr').value=$('bpm').value;$('vbpm').textContent=Math.round((+$('bpm').value||0)*10)/10;frame()}
+function frame(){if(!img)return;const t=performance.now(),e=env(t,+$('bpm').value||104),W=cv.width,Hh=cv.height;
+const si=$('si').value/100,sd=$('sd').value,sh=e*si*W*.012,sx=sd==='v'?0:sh,sy=sd==='h'?0:sh;const G=()=>{ctx.translate(sx,sy+e*Hh*.015);ctx.translate(W/2,Hh);const k=1+e*.04;ctx.scale(k,k);ctx.translate(-W/2,-Hh)};
+ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,Hh);ctx.save();G();ctx.drawImage(img,0,0,W,Hh);ctx.restore();
+rings.forEach(r=>{mx.setTransform(1,0,0,1,0,0);mx.globalCompositeOperation='source-over';mx.clearRect(0,0,W,Hh);
+mx.save();const by=r.y+r.h/2;mx.translate(r.x,by);mx.rotate(r.t*Math.PI/180*e*dirv(t,r));const sc=1+.05*e*(r.a/50);mx.scale(sc,sc);mx.translate(-r.x,-by+e*r.a/50*r.h*.07);
+mx.drawImage(img,0,0,W,Hh);mx.restore();
+mx.globalCompositeOperation='destination-in';mx.save();mx.translate(r.x,r.y);mx.rotate((r.o||0)*Math.PI/180);mx.scale(r.w/2,r.h/2);
+mx.fillStyle='#000';mx.beginPath();mx.arc(0,0,1,0,7);mx.fill();mx.restore();
+ctx.save();G();ctx.drawImage(mask,0,0);ctx.restore()});
+octx.clearRect(0,0,W,Hh);if($('show').checked&&!rec)rings.forEach((r,i)=>{octx.lineWidth=Math.max(2,W*.004);octx.strokeStyle=i===sel?'#7c4dff':'#ffffffaa';octx.setLineDash(i===sel?[]:[10,8]);
+octx.beginPath();octx.ellipse(r.x,r.y,r.w/2,r.h/2,(r.o||0)*Math.PI/180,0,7);octx.stroke();
+if(i===sel){octx.fillStyle='#fff';octx.strokeStyle='#7c4dff';octx.setLineDash([]);const H=Math.max(9,W*.012);
+[[r.w/2,0],[0,r.h/2],[r.w/2*.707,r.h/2*.707]].forEach(([lx,ly])=>{const q=lp(r,lx,ly);octx.beginPath();octx.arc(q.x,q.y,H,0,7);octx.fill();octx.stroke()});
+const t0=lp(r,0,-r.h/2),t1=lp(r,0,-r.h/2-rotOff());octx.beginPath();octx.moveTo(t0.x,t0.y);octx.lineTo(t1.x,t1.y);octx.stroke();
+octx.fillStyle='#7c4dff';octx.beginPath();octx.arc(t1.x,t1.y,H,0,7);octx.fill();octx.strokeStyle='#fff';octx.lineWidth=Math.max(2,W*.004);octx.beginPath();octx.arc(t1.x,t1.y,H*.55,-2.4,1.2);octx.stroke()}})}
+draw();
+let lastFile=null,outURL=null,wl=null;
+async function recLive(){if(rec)return;if(!window.MediaRecorder){$('msg').textContent='เบราว์เซอร์นี้อัดวิดีโอไม่ได้';return}
+const um=useMusic(),sec=secs(),fps=+$('fps').value,st=cv.captureStream(fps),ch=[];
+if(um){ac.resume();st.addTrack(dest.stream.getAudioTracks()[0])}
+const types=um?['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm']:['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+const mt=types.find(x=>MediaRecorder.isTypeSupported(x));let mr;
+try{mr=new MediaRecorder(st,mt?{mimeType:mt,videoBitsPerSecond:12e6}:{videoBitsPerSecond:12e6})}catch(x){try{mr=new MediaRecorder(st)}catch(y){$('msg').textContent='เบราว์เซอร์นี้อัดวิดีโอไม่ได้';return}}
+try{wl=await navigator.wakeLock.request('screen')}catch(x){}
+rec=true;$('out').hidden=true;$('res').disabled=true;$('rec').disabled=true;
+playing=true;hit=performance.now();if(um)startMusic();$('play').textContent='⏸ หยุด';
+let left=sec;const tk=setInterval(()=>{left--;if(left>0)$('msg').textContent='กำลังอัด… เหลือ '+left+' วิ (อย่าสลับแอปหรือล็อกจอ)'},1000);
+$('msg').textContent='กำลังอัด… เหลือ '+sec+' วิ (อย่าสลับแอปหรือล็อกจอ)';
+mr.ondataavailable=e=>{if(e.data&&e.data.size)ch.push(e.data)};
+mr.onerror=()=>{$('msg').textContent='⚠ อัดไม่สำเร็จ ลองใหม่'};
+mr.onstop=()=>{clearInterval(tk);rec=false;$('res').disabled=false;$('rec').disabled=false;try{wl&&wl.release()}catch(x){}wl=null;
+st.getVideoTracks().forEach(t=>t.stop());setPlay(false);
+const type=(mr.mimeType||mt||'video/webm').split(';')[0],blob=new Blob(ch,{type});
+if(blob.size<2000){$('msg').textContent='⚠ อัดไม่สำเร็จ (ไฟล์ว่าง) ลองใหม่อีกครั้ง';return}
+finishClip(blob,type.includes('mp4')?'mp4':'webm')};
+mr.start(500);setTimeout(()=>{if(mr.state!=='inactive'){try{mr.requestData()}catch(x){}mr.stop()}},sec*1000)};
+function finishClip(blob,ext){if(outURL)URL.revokeObjectURL(outURL);outURL=URL.createObjectURL(blob);
+lastFile=new File([blob],'headbopbmaking-'+Date.now()+'.'+ext,{type:blob.type});
+const v=$('pv');v.onerror=()=>{$('msg').textContent='⚠ ไฟล์นี้เล่นไม่ได้ ลองอัดใหม่ (หรือเลือก HD / 30fps)'};
+v.onloadedmetadata=()=>{$('msg').textContent='✓ อัดเสร็จ ('+(blob.size/1048576).toFixed(1)+' MB) ลองกดเล่นดู แล้วกด “บันทึกลงแกลเลอรี่”'};
+v.src=outURL;$('out').hidden=false;addWork(lastFile);$('webmnote').hidden=ext==='mp4'}
+function dl(f){const a=document.createElement('a');const u=URL.createObjectURL(f);a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);$('msg').textContent='ดาวน์โหลดแล้ว: '+f.name+' (ดูในแกลเลอรี่หรือโฟลเดอร์ดาวน์โหลด)'}
+async function saveFile(f,say){if(!f)return;say=say||(t=>{$('msg').textContent=t});
+try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'headbopbmaking'});say('เลือก “บันทึกวิดีโอ / Save Video” ในหน้าต่างแชร์เพื่อเก็บลงแกลเลอรี่');return}}
+catch(e){if(e&&e.name==='AbortError')return}
+dl(f)}
+$('savebtn').onclick=()=>saveFile(lastFile);
+$('dlbtn').onclick=()=>{if(lastFile)dl(lastFile)};
+
+/* ---------- Music sync ---------- */
+const nudge=()=>+$('mo').value;
+const useMusic=()=>!!buf&&$('msync').checked;
+function mms(){return (mbase+(ac.currentTime-mt0-(ac.outputLatency||ac.baseLatency||0)))*1000}
+function startMusic(){stopMusic();lastBeat=-1;if(!buf)return;ac.resume();const s=ac.createBufferSource();s.buffer=buf;s.connect(ac.destination);s.connect(dest);
+mbase=Math.min(Math.max(0,+$('mst').value||0),Math.max(0,buf.duration-.2));mt0=ac.currentTime;s.start(0,mbase);
+s.onended=()=>{if(msrc===s&&playing){if($('pauto').checked&&pl.length>1&&!rec)loadTrack((cur+1)%pl.length);else startMusic()}};msrc=s}
+function stopMusic(){if(msrc){const s=msrc;msrc=null;s.onended=null;try{s.stop()}catch(e){}}}
+$('msync').onchange=()=>{if(playing){if(useMusic())startMusic();else stopMusic()}};
+$('mo').oninput=()=>{$('vmo').textContent=$('mo').value+'ms'};
+$('half').onclick=()=>{$('bpm').value=Math.round($('bpm').value/2*10)/10};
+$('dbl').onclick=()=>{$('bpm').value=Math.round($('bpm').value*2*10)/10};
+let pl=[],cur=-1,loadTok=0;
+function pickMusic(acc){$('mf').accept=acc;$('mf').click()}
+$('mf').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(!fs.length)return;
+try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();dest=dest||ac.createMediaStreamDestination();ac.resume()}catch(x){$('mmsg').textContent='เบราว์เซอร์นี้เล่นเสียงไม่ได้';return}
+const first=pl.length;fs.forEach(f=>pl.push({f,name:f.name.replace(/\.[^.]+$/,'')}));renderPl();if(cur<0)loadTrack(first)};
+function renderPl(){const box=$('pl');box.innerHTML='';
+pl.forEach((t,i)=>{const row=document.createElement('div');row.className='row';row.style.margin='0';
+const b=document.createElement('button');b.style.cssText='flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';if(i===cur)b.className='p';
+b.textContent=(i===cur?'♪ ':'')+t.name+(t.bpm?' · '+Math.round(t.bpm)+' BPM':'')+(t.ok===false?' ⚠':'');b.onclick=()=>loadTrack(i);
+const x=document.createElement('button');x.textContent='✕';x.onclick=()=>removeTrack(i);row.append(b,x);box.append(row)});
+$('plctl').hidden=pl.length<2}
+function saveTrack(){const t=pl[cur];if(t&&buf){t.bpm=+$('bpm').value;t.off=moff;t.nud=+$('mo').value;t.st=+$('mst').value;t.saved=true}}
+async function loadTrack(i){if(i<0||i>=pl.length)return;const tok=++loadTok,m=$('mmsg'),t=pl[i],was=playing;saveTrack();stopMusic();
+m.textContent='กำลังดึงเสียงจาก '+t.name+' …';
+try{const ab=await t.f.arrayBuffer(),b=await new Promise((ok,no)=>ac.decodeAudioData(ab,ok,no));if(tok!==loadTok)return;
+if(t.saved){buf=b;$('bpm').value=t.bpm;moff=t.off;$('mo').value=t.nud;$('mst').value=t.st}
+else{m.textContent='กำลังหาจังหวะ…';await new Promise(r=>setTimeout(r,30));if(tok!==loadTok)return;const r=analyze(b);buf=b;t.bpm=r.bpm;$('bpm').value=Math.round(r.bpm*10)/10;moff=r.off;$('mo').value=0;$('mst').value=0}
+wave=makeWave(b);cur=i;t.ok=true;$('vmo').textContent=$('mo').value+'ms';$('mctl').hidden=false;renderPl();
+m.textContent='✓ '+t.name+' · '+Math.round(b.duration)+' วิ · '+$('bpm').value+' BPM'+(was?'':' — กด ▶ Auto-bop');
+if(playing&&useMusic())startMusic()}
+catch(err){if(tok!==loadTok)return;t.ok=false;renderPl();m.textContent='อ่านเสียงจาก '+t.name+' ไม่ได้ ลองไฟล์อื่น (mp4/mov/mp3/m4a)';
+if(buf&&cur>=0&&playing&&useMusic())startMusic()}}
+function removeTrack(i){const was=i===cur;pl.splice(i,1);
+if(was){loadTok++;stopMusic();buf=null;cur=-1;$('mctl').hidden=true;renderPl();if(pl.length)loadTrack(Math.min(i,pl.length-1));else $('mmsg').textContent='เลือกวิดีโอหรือไฟล์เสียงเพื่อเริ่มใหม่'}
+else{if(i<cur)cur--;renderPl()}}
+$('pnxt').onclick=()=>loadTrack((cur+1)%pl.length);
+$('pprev').onclick=()=>loadTrack((cur-1+pl.length)%pl.length);
+function analyze(b){const sr=b.sampleRate,n=Math.min(b.length,sr*90|0),c1=b.getChannelData(0),c2=b.numberOfChannels>1?b.getChannelData(1):null;
+const hop=Math.round(sr/200),N=Math.floor(n/hop),fps=sr/hop,L=new Float32Array(N),F=new Float32Array(N),a=1-Math.exp(-2*Math.PI*150/sr);let lp=0;
+for(let i=0;i<N;i++){let sl=0,sf=0;for(let j=i*hop,e=j+hop;j<e;j++){const x=c2?(c1[j]+c2[j])*.5:c1[j];lp+=a*(x-lp);sl+=lp*lp;sf+=x*x}L[i]=Math.sqrt(sl/hop);F[i]=Math.sqrt(sf/hop)}
+const mean=A=>A.reduce((x,y)=>x+y,0)/A.length||1,mL=mean(L),mF=mean(F);let o=new Float32Array(N);
+for(let i=1;i<N;i++)o[i]=Math.max(0,L[i]-L[i-1])/mL+.5*Math.max(0,F[i]-F[i-1])/mF;
+const sm=new Float32Array(N);for(let i=1;i<N-1;i++)sm[i]=(o[i-1]+2*o[i]+o[i+1])/4;
+const pre=new Float64Array(N+1);for(let i=0;i<N;i++)pre[i+1]=pre[i]+sm[i];
+const W=100;for(let i=0;i<N;i++){const lo=Math.max(0,i-W),hi=Math.min(N,i+W);o[i]=Math.max(0,sm[i]-(pre[hi]-pre[lo])/(hi-lo))}
+function sc(bpm){const per=fps*60/bpm;let best=-1,bp=0;for(let p=0;p<per;p++){let s=0,k=0;for(let t=p;t<N-2;t+=per){s+=o[Math.round(t)];k++}s/=k||1;if(s>best){best=s;bp=p}}return{s:best,p:bp}}
+let bb=120,bs=-1;for(let bpm=70;bpm<=180;bpm+=.5){const w=Math.exp(-.5*(Math.log2(bpm/120)/.6)**2),r=sc(bpm).s*(.6+.4*w);if(r>bs){bs=r;bb=bpm}}
+let fb=bb,fs=-1;for(let bpm=bb-.5;bpm<=bb+.5;bpm+=.05){const r=sc(bpm).s;if(r>fs){fs=r;fb=bpm}}
+return{bpm:fb,off:sc(fb).p/fps*1000}}
+
+/* ---------- AI head detection (MediaPipe BlazeFace, multi-scale + tiling) ---------- */
+let fdet=null,dets=[];
+const MPV='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+async function getDetector(){
+if(fdet)return fdet;
+try{const m=await import(MPV+'/vision_bundle.mjs'),v=await m.FilesetResolver.forVisionTasks(MPV+'/wasm');
+const d=await m.FaceDetector.createFromOptions(v,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite',delegate:'CPU'},runningMode:'IMAGE',minDetectionConfidence:.5});
+return fdet={kind:'mp',d}}catch(e){console.warn('mediapipe failed',e)}
+if(window.FaceDetector){try{return fdet={kind:'native',d:new FaceDetector({fastMode:false,maxDetectedFaces:30})}}catch(e){}}
+return null}
+async function runDet(D,src){
+if(D.kind==='mp'){const r=D.d.detect(src),w=src.width,h=src.height;
+return r.detections.map(t=>{const b=t.boundingBox,k=t.keypoints||[];let ang=0;
+if(k.length>=2){let a=k[0],c=k[1];if(a.x>c.x)[a,c]=[c,a];ang=Math.atan2((c.y-a.y)*h,(c.x-a.x)*w)}
+return{x:b.originX,y:b.originY,w:b.width,h:b.height,sc:t.categories&&t.categories[0]?t.categories[0].score:.5,ang}})}
+const f=await D.d.detect(src);
+return f.map(t=>{const b=t.boundingBox;let ang=0;const ey=(t.landmarks||[]).filter(l=>l.type==='eye'&&l.locations&&l.locations[0]);
+if(ey.length>=2){let a=ey[0].locations[0],c=ey[1].locations[0];if(a.x>c.x)[a,c]=[c,a];ang=Math.atan2(c.y-a.y,c.x-a.x)}
+return{x:b.x,y:b.y,w:b.width,h:b.height,sc:.6,ang}})}
+function nms(L){L.sort((a,b)=>b.sc-a.sc);const K=[];
+for(const d of L){let bad=false;for(const k of K){const iw=Math.min(d.x+d.w,k.x+k.w)-Math.max(d.x,k.x),ih=Math.min(d.y+d.h,k.y+k.h)-Math.max(d.y,k.y);
+if(iw>0&&ih>0){const i=iw*ih,u=d.w*d.h+k.w*k.h-i;if(i/u>.3||i/Math.min(d.w*d.h,k.w*k.h)>.55){bad=true;break}}}
+if(!bad)K.push(d)}return K}
+async function detectHeads(){
+if(!img)return;const msg=$('dmsg'),btn=$('aibtn');btn.disabled=true;msg.textContent='กำลังโหลด AI… (ครั้งแรกต้องต่อเน็ต)';
+try{const D=await getDetector();
+if(!D){msg.textContent='โหลด AI ไม่ได้ (เช็กอินเทอร์เน็ต) — ลากวงเองได้ตามปกติ';return}
+const k0=Math.min(1,2000/Math.max(img.width,img.height)),W=Math.round(img.width*k0),H=Math.round(img.height*k0);
+const src=document.createElement('canvas');src.width=W;src.height=H;src.getContext('2d').drawImage(img,0,0,W,H);
+msg.textContent='กำลังสแกนหาหัว…';await new Promise(r=>setTimeout(r,30));
+const tc=document.createElement('canvas'),tx=tc.getContext('2d');
+const tiles=[[0,0,1,1]];for(const[n,fr]of[[2,.6],[3,.4]])for(let i=0;i<n;i++)for(let j=0;j<n;j++)tiles.push([(1-fr)*i/(n-1),(1-fr)*j/(n-1),fr,fr]);
+const pass=async conf=>{const out=[];if(D.kind==='mp')D.d.setOptions({minDetectionConfidence:conf});
+for(const[fx,fy,fw,fh]of tiles){const sx=Math.round(fx*W),sy=Math.round(fy*H),sw=Math.round(fw*W),sh=Math.round(fh*H),full=fw===1;let s2=src;
+if(!full){tc.width=sw;tc.height=sh;tx.drawImage(src,sx,sy,sw,sh,0,0,sw,sh);s2=tc}
+for(const d of await runDet(D,s2)){
+if(!full){const e=3;if((d.x<=e&&sx>0)||(d.y<=e&&sy>0)||(d.x+d.w>=sw-e&&sx+sw<W)||(d.y+d.h>=sh-e&&sy+sh<H))continue}
+out.push({...d,x:d.x+sx,y:d.y+sy})}}
+return nms(out)};
+let L=await pass(.5);if(!L.length)L=await pass(.25);
+L=L.filter(d=>d.w>=W*.015).slice(0,12);
+dets=L.map(d=>{const th=Math.max(-.7,Math.min(.7,d.ang)),cx=d.x+d.w/2,cy=d.y+d.h/2,u=d.h*.12;
+return{x:(cx+Math.sin(th)*u)/W,y:(cy-Math.cos(th)*u)/H,w:d.w*1.7/W,h:d.h*2.0/W,o:Math.round(th*180/Math.PI)}}).sort((a,b)=>a.x-b.x);
+if(!dets.length){msg.textContent='AI ไม่เจอหัวในรูปนี้ — ลากวงเองได้ หรือลองกดหาอีกครั้ง';return}
+applyDets();msg.textContent='✓ พบ '+dets.length+' หัว — ลากแก้หรือปรับ “ขนาดวง AI” ได้'}
+catch(err){console.warn(err);msg.textContent='AI ทำงานผิดพลาด — ลากวงเองได้ตามปกติ'}
+finally{btn.disabled=false}}
+function applyDets(){if(!dets.length||!img)return;const cw=cv.width,ch=cv.height,k=$('hs').value/100;
+rings=dets.map(d=>({x:d.x*cw,y:d.y*ch,w:d.w*cw*k,h:d.h*cw*k,o:d.o,s:40,a:50,t:8,d:'a'}));sel=Math.min(sel,rings.length-1);sync()}
+$('aibtn').onclick=detectHeads;
+$('hs').oninput=()=>{$('vhs').textContent=$('hs').value+'%';applyDets()};
+$('bpmr').oninput=()=>{$('bpm').value=$('bpmr').value};
+
+/* ---------- Easier beat adjusting ---------- */
+const WFWIN=4000;
+function makeWave(b){const sr=b.sampleRate,h=Math.max(1,Math.round(sr*.005)),n=Math.floor(b.length/h),c=b.getChannelData(0),w=new Float32Array(n);
+for(let i=0;i<n;i++){let m=0;for(let j=i*h,e=j+h;j<e;j+=2){const v=Math.abs(c[j]);if(v>m)m=v}w[i]=m}
+const q=Float32Array.from(w).sort(),p=q[Math.floor(n*.98)]||1;for(let i=0;i<n;i++)w[i]=Math.min(1,w[i]/p);return w}
+function wfDraw(){if(!buf||!wave||$('mctl').hidden)return;const c=$('wf'),d=devicePixelRatio||1,W=Math.round(c.clientWidth*d),H=Math.round(90*d);if(!W)return;
+if(c.width!==W||c.height!==H){c.width=W;c.height=H}
+const g=c.getContext('2d'),T=msrc?mms():(+$('mst').value||0)*1000,per=60000/(+$('bpm').value||104),off=moff+nudge(),t0=T-WFWIN/2;
+g.clearRect(0,0,W,H);g.fillStyle='#9b97b5cc';
+for(let x=0;x<W;x++){const i=Math.floor((t0+x/W*WFWIN)/5);if(i<0||i>=wave.length)continue;const a=Math.max(1,wave[i]*H*.45);g.fillRect(x,H/2-a,Math.max(1,d),a*2)}
+g.fillStyle='#8a5cff';for(let t=off+Math.ceil((t0-off)/per)*per;t<t0+WFWIN;t+=per){const x=(t-t0)/WFWIN*W;g.fillRect(x-d,0,2*d,H)}
+g.fillStyle='#ff5252';g.fillRect(W/2-d/2,0,d,H)}
+function click(){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=1200;g.gain.setValueAtTime(.35,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.05);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.06)}
+function beatTick(){if(!msrc||!$('mclick').checked){lastBeat=-1;return}
+const per=60000/(+$('bpm').value||104),n=Math.floor((mms()-moff-nudge())/per);if(lastBeat!==-1&&n>lastBeat)click();lastBeat=n}
+function nud(d){const v=Math.max(-300,Math.min(300,(+$('mo').value)+d));$('mo').value=v;$('vmo').textContent=v+'ms'}
+$('nm').onclick=()=>nud(-10);$('np').onclick=()=>nud(10);
+const wf=$('wf');
+wf.onpointerdown=e=>{wfdrag=e.clientX;wf.setPointerCapture(e.pointerId)};
+wf.onpointermove=e=>{if(wfdrag===null)return;moff+=(e.clientX-wfdrag)/(wf.clientWidth||1)*WFWIN;wfdrag=e.clientX};
+wf.onpointerup=wf.onpointercancel=()=>{wfdrag=null};
+$('tap').onclick=()=>{const t=performance.now();if(taps.length&&t-taps[taps.length-1]>2000)taps=[];taps=[...taps,t].slice(-8);
+if(taps.length>=2){const b=60000/((taps[taps.length-1]-taps[0])/(taps.length-1));if(b>=40&&b<=220)$('bpm').value=Math.round(b*10)/10}
+if(msrc){moff=mms();$('mo').value=0;$('vmo').textContent='0ms'}else if(playing)hit=t;else bop();
+$('mmsg').textContent=taps.length<2?'แตะต่อเนื่องตามจังหวะเพลง…':'Tap: '+$('bpm').value+' BPM'};
+/*MUX-START*/
+const U32=n=>[(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255],U16=n=>[(n>>8)&255,n&255],ZB=n=>new Array(n).fill(0),AS=s=>[...s].map(c=>c.charCodeAt(0));
+function BX(type,...parts){const ps=parts.map(p=>p instanceof Uint8Array?p:Uint8Array.from(p));let len=8;for(const p of ps)len+=p.length;
+const o=new Uint8Array(len);o.set(U32(len),0);o.set(AS(type),4);let off=8;for(const p of ps){o.set(p,off);off+=p.length}return o}
+const FB=(type,ver,flags,...parts)=>BX(type,[ver,(flags>>16)&255,(flags>>8)&255,flags&255],...parts);
+const MAT=[...U32(0x10000),...ZB(12),...U32(0x10000),...ZB(12),...U32(0x40000000)];
+function esdsBox(asc){const dsi=[5,asc.length,...asc],dcd=[0x40,0x15,0,0,0,...U32(0),...U32(0),...dsi],dc=[4,dcd.length,...dcd],es=[0,0,0,...dc,6,1,2];return FB('esds',0,0,[3,es.length,...es])}
+function muxMP4(o){const VT=90000,vd=Math.round(VT/o.fps),N=o.vs.length,vdur=N*vd,vms=Math.round(vdur*1000/VT),A=o.as&&o.as.length?o.as:null,
+adur=A?A.length*1024:0,ams=A?Math.round(adur*1000/o.sr):0;let asc=null;
+if(A){const T=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000],fi=T.indexOf(o.sr);if(fi<0)throw new Error('sample rate');asc=[(2<<3)|(fi>>1),((fi&1)<<7)|(o.ch<<3)]}
+const dinf=BX('dinf',FB('dref',0,0,U32(1),FB('url ',0,1)));
+const keys=[];o.vs.forEach((s,i)=>{if(s.key)keys.push(...U32(i+1))});
+const vsz=[];o.vs.forEach(s=>vsz.push(...U32(s.d.length)));
+const asz=[];if(A)A.forEach(s=>asz.push(...U32(s.length)));
+const moov=(vb,ab)=>{
+const vtrak=BX('trak',FB('tkhd',0,3,U32(0),U32(0),U32(1),U32(0),U32(vms),ZB(8),U16(0),U16(0),U16(0),U16(0),MAT,U32(o.w*65536),U32(o.h*65536)),
+BX('mdia',FB('mdhd',0,0,U32(0),U32(0),U32(VT),U32(vdur),U16(0x55C4),U16(0)),FB('hdlr',0,0,U32(0),AS('vide'),ZB(12),AS('VideoHandler'),[0]),
+BX('minf',FB('vmhd',0,1,ZB(8)),dinf,BX('stbl',
+FB('stsd',0,0,U32(1),BX('avc1',ZB(6),U16(1),U16(0),U16(0),ZB(12),U16(o.w),U16(o.h),U32(0x480000),U32(0x480000),U32(0),U16(1),ZB(32),U16(0x18),U16(0xFFFF),BX('avcC',o.avcC))),
+FB('stts',0,0,U32(1),U32(N),U32(vd)),FB('stss',0,0,U32(keys.length/4),keys),FB('stsc',0,0,U32(1),U32(1),U32(N),U32(1)),FB('stsz',0,0,U32(0),U32(N),vsz),FB('stco',0,0,U32(1),U32(vb))))));
+let atrak=new Uint8Array(0);
+if(A)atrak=BX('trak',FB('tkhd',0,3,U32(0),U32(0),U32(2),U32(0),U32(ams),ZB(8),U16(0),U16(0),U16(0x100),U16(0),MAT,U32(0),U32(0)),
+BX('mdia',FB('mdhd',0,0,U32(0),U32(0),U32(o.sr),U32(adur),U16(0x55C4),U16(0)),FB('hdlr',0,0,U32(0),AS('soun'),ZB(12),AS('SoundHandler'),[0]),
+BX('minf',FB('smhd',0,0,ZB(4)),dinf,BX('stbl',
+FB('stsd',0,0,U32(1),BX('mp4a',ZB(6),U16(1),ZB(8),U16(o.ch),U16(16),U16(0),U16(0),U32(o.sr*65536),esdsBox(asc))),
+FB('stts',0,0,U32(1),U32(A.length),U32(1024)),FB('stsc',0,0,U32(1),U32(1),U32(A.length),U32(1)),FB('stsz',0,0,U32(0),U32(A.length),asz),FB('stco',0,0,U32(1),U32(ab))))));
+return BX('moov',FB('mvhd',0,0,U32(0),U32(0),U32(1000),U32(Math.max(vms,ams)),U32(0x10000),U16(0x100),ZB(10),MAT,ZB(24),U32(A?3:2)),vtrak,atrak)};
+const ftyp=BX('ftyp',AS('isom'),U32(512),AS('isomiso2avc1mp41')),m0=moov(0,0);
+let vb=0;o.vs.forEach(s=>vb+=s.d.length);let ab=0;if(A)A.forEach(s=>ab+=s.length);
+const base=ftyp.length+m0.length+8,m1=moov(base,base+vb),mh=BX('mdat');mh.set(U32(8+vb+ab),0);
+return [ftyp,m1,mh,...o.vs.map(s=>s.d),...(A||[])]}
+/*MUX-END*/
+
+/* ---------- Offline render: no live recording, faster than real time ---------- */
+const tick=()=>new Promise(r=>setTimeout(r,0));
+const toU8=x=>ArrayBuffer.isView(x)?new Uint8Array(x.buffer.slice(x.byteOffset,x.byteOffset+x.byteLength)):new Uint8Array(x.slice(0));
+async function renderOffline(){
+if(!(window.VideoEncoder&&window.VideoFrame))return false;
+const sec=secs(),fps=+$('fps').value,um=useMusic(),w=cv.width&~1,h=cv.height&~1,msg=$('msg');
+const bitrate=Math.round(Math.min(16e6,Math.max(4e6,w*h*fps*.2)));let vcfg=null;
+for(const c of['avc1.640034','avc1.64002A','avc1.4D0034','avc1.42E034','avc1.42001F']){try{const q={codec:c,width:w,height:h,bitrate,framerate:fps,latencyMode:'realtime'};const r=await VideoEncoder.isConfigSupported(q);if(r&&r.supported){vcfg=q;break}}catch(e){}}
+if(!vcfg)return false;
+let acfg=null;if(um){const q={codec:'mp4a.40.2',sampleRate:buf.sampleRate,numberOfChannels:2,bitrate:128000};try{const r=await AudioEncoder.isConfigSupported(q);if(r&&r.supported)acfg=q}catch(e){}if(!acfg)return false}
+setPlay(false);OFFL=true;rec=true;$('out').hidden=true;$('res').disabled=true;$('rec').disabled=true;
+const vs=[],as=[];let avcC=null,err=null;
+const ve=new VideoEncoder({output:(c,m)=>{const d=new Uint8Array(c.byteLength);c.copyTo(d);vs.push({d,key:c.type==='key'});if(!avcC&&m&&m.decoderConfig&&m.decoderConfig.description)avcC=toU8(m.decoderConfig.description)},error:e=>{err=e}});
+ve.configure(vcfg);
+const rc=document.createElement('canvas');rc.width=w;rc.height=h;const rx=rc.getContext('2d');
+const N=Math.round(sec*fps),per=60000/(+$('bpm').value||104),sr=um?buf.sampleRate:0,st0=um?Math.min(Math.floor((+$('mst').value||0)*sr),buf.length-sr):0,span=um?Math.max(sr,buf.length-st0):0,nd=nudge();
+for(let i=0;i<N;i++){const tms=i*1000/fps;let n,e;
+if(um){const q=(st0/sr+((tms/1000)%(span/sr)))*1000-moff-nd;n=Math.floor(q/per);e=Math.exp(-(((q%per)+per)%per)/(per*.22))}
+else{n=Math.floor(tms/per);e=Math.exp(-(((tms%per)+per)%per)/(per*.22))}
+FR={e,n};frame();FR=null;rx.drawImage(cv,0,0);
+const vf=new VideoFrame(rc,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});ve.encode(vf,{keyFrame:i%(fps*2)===0});vf.close();
+if(err)throw err;
+while(ve.encodeQueueSize>8){await new Promise(r=>setTimeout(r,4))}
+if(i%4===0){msg.textContent='กำลังสร้างวิดีโอ… '+Math.round(i/N*(um?85:100))+'%';await tick()}}
+await ve.flush();ve.close();if(err)throw err;if(!avcC||!vs.length)throw new Error('no video');
+if(um){const ae=new AudioEncoder({output:c=>{const d=new Uint8Array(c.byteLength);c.copyTo(d);as.push(d)},error:e=>{err=e}});ae.configure(acfg);
+const L=buf.getChannelData(0),R2=buf.numberOfChannels>1?buf.getChannelData(1):L,total=Math.round(sec*sr),B=4096;
+for(let p=0;p<total;p+=B){const k=Math.min(B,total-p),data=new Float32Array(k*2);
+for(let j=0;j<k;j++){const ix=st0+((p+j)%span);data[j]=L[ix];data[k+j]=R2[ix]}
+const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:k,numberOfChannels:2,timestamp:Math.round(p*1e6/sr),data});ae.encode(ad);ad.close();if(err)throw err;
+if((p/B)%8===0){msg.textContent='กำลังใส่เสียง… '+Math.round(85+p/total*14)+'%';await tick()}}
+await ae.flush();ae.close();if(err)throw err}
+msg.textContent='กำลังรวมไฟล์ MP4…';await tick();
+const parts=muxMP4({w,h,fps,vs,avcC,as:um?as:null,sr,ch:2});
+const blob=new Blob(parts,{type:'video/mp4'});finishClip(blob,'mp4');return true}
+$('rec').onclick=async()=>{if(rec)return;let ok=false;
+try{ok=await renderOffline()}catch(e){console.warn(e);ok=false}
+finally{OFFL=false;FR=null;rec=false;$('res').disabled=false;$('rec').disabled=false}
+if(!ok){$('msg').textContent='เครื่องนี้สร้างไฟล์แบบเร็วไม่ได้ — ใช้การอัดสดแทน (อย่าสลับแอป)';recLive()}};
+$('dr').onchange=()=>{const r=R();if(r)r.d=$('dr').value};
+$('alt').onclick=()=>{rings.forEach((r,i)=>r.d=i%2?'r':'l');sync()};
+$('rprev').onclick=()=>{sel=(sel-1+rings.length)%rings.length;sync()};
+$('rnext').onclick=()=>{sel=(sel+1)%rings.length;sync()};
+
+/* ---------- My works (viewable list, kept on this device) ---------- */
+let works=[],wdb=null;
+function idb(){return wdb||(wdb=new Promise((ok,no)=>{try{const q=indexedDB.open('headbopbmaking',1);q.onupgradeneeded=()=>q.result.createObjectStore('clips',{keyPath:'id'});q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)}catch(e){no(e)}}))}
+async function idbDo(mode,fn){try{const d=await idb();return await new Promise((ok,no)=>{const t=d.transaction('clips',mode),r=fn(t.objectStore('clips'));t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>no(t.error)})}catch(e){return null}}
+function addWork(f){const w={id:Date.now(),name:f.name,file:f};works.unshift(w);renderWorks();idbDo('readwrite',st=>st.put({id:w.id,name:w.name,file:f}))}
+function renderWorks(){const box=$('works');box.innerHTML='';
+works.forEach(w=>{if(!w.url)w.url=URL.createObjectURL(w.file);
+const c=document.createElement('div');c.className='w';const v=document.createElement('video');v.src=w.url;v.controls=true;v.playsInline=true;v.preload='metadata';
+const cap=document.createElement('small');cap.textContent=new Date(w.id).toLocaleString('th-TH',{dateStyle:'short',timeStyle:'short'})+' · '+(w.file.size/1048576).toFixed(1)+' MB';
+const r=document.createElement('div');r.className='row';
+const sv=document.createElement('button');sv.className='p';sv.textContent='💾 บันทึก';sv.onclick=()=>saveFile(w.file,t=>{$('wmsg').textContent=t});
+const dw=document.createElement('button');dw.textContent='⬇';dw.title='ดาวน์โหลด';dw.onclick=()=>dl(w.file);
+const rm=document.createElement('button');rm.textContent='🗑';rm.onclick=()=>{if(rm.dataset.s){URL.revokeObjectURL(w.url);works=works.filter(x=>x!==w);idbDo('readwrite',st=>st.delete(w.id));renderWorks()}else{rm.dataset.s=1;rm.textContent='ลบ?';setTimeout(()=>{rm.dataset.s='';rm.textContent='🗑'},2500)}};
+r.append(sv,dw,rm);c.append(v,cap,r);box.append(c)});
+$('wcount').textContent=works.length?'('+works.length+' คลิป)':''}
+(async()=>{const all=await idbDo('readonly',st=>st.getAll());if(all&&all.length){works=all.sort((a,b)=>b.id-a.id).map(x=>({id:x.id,name:x.name,file:x.file}));renderWorks()}})();
+const secs=()=>Math.min(120,Math.max(1,+$('len').value||5));
+function setLen(v){v=Math.min(120,Math.max(1,v));$('len').value=v;$('lenr').value=Math.min(60,v)}
+$('lenr').oninput=()=>{$('len').value=$('lenr').value};
+$('len').oninput=()=>{$('lenr').value=Math.min(60,Math.max(1,+$('len').value||1))};
+$('len').onchange=()=>setLen(+$('len').value||5);
+document.querySelectorAll('.lp').forEach(b=>b.onclick=()=>setLen(+b.dataset.v));
+$('lfull').onclick=()=>{if(!buf){$('msg').textContent='ยังไม่ได้เลือกเพลง';return}const d=Math.ceil(buf.duration-(+$('mst').value||0));setLen(d);$('msg').textContent=d>120?'เพลงยาวเกิน 120 วิ ตั้งไว้ที่ 120 วิ':'ตั้งความยาวเท่าเพลง '+d+' วิ'};
+lab();
+</script>
+</body>
+</html>
